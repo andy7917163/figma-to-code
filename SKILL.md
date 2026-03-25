@@ -112,27 +112,38 @@ Figma MCP 工具用法：`references/figma-mcp-guide.md`（視為權威來源）
 
 ### Step 4.1: 識別可匯出資源
 
-掃描設計稿中所有圖片和 icon：
+掃描設計稿中所有圖片和 icon，記錄 node-id：
 
 ```
 可匯出資源：
-1. [node-name] — 類型: icon — 建議格式: SVG
-2. [node-name] — 類型: photo — 建議格式: WebP
+1. [node-name] — node-id: xxx — 類型: icon — 建議格式: SVG
+2. [node-name] — node-id: xxx — 類型: photo — 建議格式: WebP
 ```
 
-### Step 4.2: 匯出圖檔
+### Step 4.2: 取得 Figma Personal Access Token
 
-根據工程師的圖片格式偏好匯出。icon → SVG 優先，照片 → 依偏好選 PNG 或 WebP。存放至指定路徑。
+請工程師提供 PAT（Settings → Security → Personal access tokens）。Token 僅用於此次匯出，不會被儲存。
 
-### Step 4.3: 匯出備案
+### Step 4.3: 透過 REST API 匯出圖檔
 
-API 匯出失敗時，提供手動匯出指引：
+呼叫 Figma Images API 取得下載 URL，再下載存檔：
 
+```bash
+# 取得 URL（支援批次，逗號分隔多個 nodeId）
+curl -H "X-Figma-Token: {PAT}" \
+  "https://api.figma.com/v1/images/{fileKey}?ids={nodeId1},{nodeId2}&format={svg|png|jpg}&scale=2"
+
+# 下載圖檔
+curl -L "{image-url}" -o "{圖片路徑}/{檔名}.{副檔名}"
 ```
-1. 在 Figma 選取 [node-name]
-2. 右側面板 → Export → [格式] → [倍率]
-3. 存放至 [路徑]/[檔名]
-```
+
+icon → `format=svg`，照片 → 依工程師偏好選 `png` 或 `jpg`。依命名規則存放至指定路徑。
+
+### Step 4.4: 匯出備案（API 失敗時）
+
+- **403** → Token 權限不足或過期，請工程師重新產生
+- **404** → fileKey 或 nodeId 錯誤，重新確認 URL 解析
+- **網路錯誤** → 手動匯出：Figma 選取節點 → 右側面板 Export → 下載 → 存至指定路徑
 
 **CHECKPOINT: 所有資源匯出完成（或提供手動指引）→ 進入 Phase 5。**
 
