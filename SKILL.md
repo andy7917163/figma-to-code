@@ -97,12 +97,48 @@ Figma MCP 工具用法：`references/figma-mcp-guide.md`（視為權威來源）
 2. **樣式（CSS）** — 根據 CSS 方法論、單位偏好，從 hints 提取顏色/字型/間距。優先使用 design token 或 CSS 變數
 3. **格式** — 根據產物格式（內嵌或分離）和檔案命名規則
 
-**Step 3.4: 視覺比對（Reviewer Pattern）**
+**Step 3.4: 瀏覽器渲染與視覺比對**
 
-載入 `references/visual-qa-checklist.md`，執行「區塊級」比對流程。
+先確認 agent-browser 已安裝：
 
-- CRITICAL 或 HIGH 偏差 → 修正代碼，說明修正內容
-- 回報：「區塊 [N] [name] — [PASS / 修正了 X 項]」
+```bash
+agent-browser --version
+```
+
+若指令不存在，引導工程師安裝後再繼續：
+
+```
+agent-browser 未安裝，請先執行以下任一指令安裝：
+  npm i -g agent-browser
+  brew install agent-browser
+
+安裝完成後執行：
+  agent-browser install   # 下載 Chrome
+
+完成後告知即可繼續。
+```
+
+安裝確認後，將代碼存至暫存 HTML 檔，用 agent-browser 開啟並截圖，與 Figma 截圖比對：
+
+```bash
+# 設定 viewport 與 Figma frame 同尺寸（從 Step 2.3 的尺寸取得）
+agent-browser set viewport {frame-width} {frame-height}
+
+# 開啟本地 HTML 檔
+agent-browser --allow-file-access open file://{絕對路徑}/block-{N}.html
+agent-browser wait --load networkidle
+
+# 截圖並與 Figma 截圖做 pixel diff
+agent-browser screenshot block-{N}-rendered.png
+agent-browser diff screenshot --baseline {figma截圖路徑}
+```
+
+`diff screenshot` 會輸出紅色標示的差異區域與 mismatch %。判斷標準：
+- **mismatch < 5%** → PASS，繼續下一個區塊
+- **mismatch 5–20%** → 修正明顯偏差（間距、顏色、對齊），重新截圖確認
+- **mismatch > 20%** → 重新檢查 layout 結構，修正後再比對
+
+回報：「區塊 [N] [name] — [PASS / 修正了 X 項，mismatch: Y%]」
 
 **CHECKPOINT: 所有區塊轉換完成 → 進入 Phase 4。**
 
@@ -163,25 +199,46 @@ icon → `format=svg`，照片 → 依工程師偏好選 `png` 或 `jpg`。依�
 
 根據 Phase 1 斷點定義加上 media query。調整重點：多欄→單欄、導航→漢堡選單、字型/間距比例縮放。
 
-### Step 5.3: 最終視覺驗收（Reviewer Pattern）
+### Step 5.3: 最終視覺驗收（Browser QA）
 
-呼叫 `get_screenshot` 取得完整頁面截圖。
+用 agent-browser 開啟最終 HTML，逐一測試各斷點並與原始設計稿比對：
 
-載入 `references/visual-qa-checklist.md`，執行「頁面級」比對流程。
+```bash
+# Desktop 驗收
+agent-browser set viewport 1280 720
+agent-browser --allow-file-access open file://{絕對路徑}/index.html
+agent-browser wait --load networkidle
+agent-browser screenshot final-desktop.png
 
-- 任何 CRITICAL FAIL → 修正後重新比對
-- 輸出驗收報告：
+# Tablet 驗收
+agent-browser set viewport 1024 768
+agent-browser screenshot final-tablet.png
+
+# Mobile 驗收
+agent-browser set viewport 375 812
+agent-browser screenshot final-mobile.png
+```
+
+與 Figma 設計稿的完整截圖（呼叫 `get_screenshot` 取得）做比對：
+
+```bash
+agent-browser diff screenshot --baseline {figma-full-page.png}
+```
+
+輸出驗收報告：
 
 ```
 ## 驗收報告
 
-| 嚴重度 | 項目 | 狀態 | 備註 |
-|--------|------|------|------|
-| CRITICAL | 佈局結構 | PASS/FAIL | — |
-| HIGH | 間距一致 | PASS/WARN | — |
-| ... | ... | ... | ... |
+| 斷點    | mismatch % | 狀態 | 修正項目 |
+|---------|-----------|------|---------|
+| Desktop | X%        | PASS/FAIL | — |
+| Tablet  | X%        | PASS/FAIL | — |
+| Mobile  | X%        | PASS/FAIL | — |
 
 結果：[PASS / 修正後通過 / 需要人工確認]
 ```
+
+任何斷點 mismatch > 5% → 修正後重跑截圖確認再交付。
 
 **FINAL CHECKPOINT: 驗收 PASS → 交付成品給工程師。**
